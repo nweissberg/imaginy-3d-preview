@@ -37,6 +37,25 @@ jobs:
         run: |
           mkdir -p artifacts
           pkgbuild --component "dist/Imaginy 3D Preview.app" --install-location /Applications --identifier ai.imaginy.preview --version 1.0.0 "artifacts/imaginy-3d-preview-macos-$(uname -m).pkg"
+      - name: Install and preview a model on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem artifacts/*.exe).FullName
+          $result = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { exit $result.ExitCode }
+          python packaging/check_installed.py "$env:LOCALAPPDATA/Programs/Imaginy 3D Preview/Imaginy 3D Preview.exe"
+      - name: Install and preview a model on Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb ./artifacts/*.deb
+          xvfb-run -a python packaging/check_installed.py /usr/bin/imaginy-3d-preview
+      - name: Install and preview a model on macOS
+        if: runner.os == 'macOS'
+        run: |
+          sudo installer -pkg "$(ls artifacts/*.pkg)" -target /
+          python packaging/check_installed.py "/Applications/Imaginy 3D Preview.app/Contents/MacOS/Imaginy 3D Preview"
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ runner.os }}
