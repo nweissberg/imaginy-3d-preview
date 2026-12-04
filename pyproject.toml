@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imaginy-preview-host"
+version = "1.0.0"
+requires-python = ">=3.10"
+description = "Local model preview host for File Cleaner and Imaginy 3D Preview"
+
+[project.optional-dependencies]
+desktop = ["pywebview>=5.3,<7", "qtpy; sys_platform == 'linux'", "PyQt6; sys_platform == 'linux'", "PyQt6-WebEngine; sys_platform == 'linux'"]
+
+[project.gui-scripts]
+imaginy-3d-preview = "imaginy_preview_host.imaginy_preview:main"
+
+[tool.setuptools]
+packages = ["imaginy_preview_host"]

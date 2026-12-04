@@ -1,0 +1,64 @@
+name: Build desktop installers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install ".[desktop]" "pyinstaller>=6.13,<7" pillow
+      - name: Check application
+        run: python -m unittest -v test_imaginy_preview
+      - name: Freeze desktop app
+        run: python packaging/freeze.py
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" packaging/windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Linux installer
+        if: runner.os == 'Linux'
+        run: bash packaging/linux.sh
+      - name: Build macOS installer
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p artifacts
+          pkgbuild --component "dist/Imaginy 3D Preview.app" --install-location /Applications --identifier ai.imaginy.preview --version 1.0.0 "artifacts/imaginy-3d-preview-macos-$(uname -m).pkg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: artifacts/*
+          if-no-files-found: error
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: artifacts
+          merge-multiple: true
+      - name: Publish all three downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS
+          tag="build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Imaginy 3D Preview · build ${GITHUB_RUN_NUMBER}" --notes "Desktop installers for Windows x64, Ubuntu 24.04 amd64 and Apple silicon macOS. These builds do not carry a publisher certificate or Apple notarization." --latest ./*
